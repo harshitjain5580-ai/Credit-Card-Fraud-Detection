@@ -1,0 +1,13 @@
+{
+  "measured_at": "2026-11-30T18:12:17.560153+00:00",
+  "os": "Windows",
+  "measurement": "Current resident process memory in an isolated model-loader process",
+  "limitation": "Not full API memory or a hosted-service guarantee.",
+  "baseline_mib": 131.53,
+  "xgboost_loaded_mib": 285.41,
+  "both_models_loaded_mib": 289.0,
+  "loaded_versions": [
+    "xgboost-v1",
+    "random-forest-v1"
+  ]
+}

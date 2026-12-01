@@ -42,7 +42,8 @@ def test_compare_models_saves_validation_metrics_and_pr_plot(tmp_path) -> None:
         artifacts_dir=tmp_path,
     )
 
-    assert len(results) == 4
+    assert len(results) == 5
+    assert "E. Random Forest" in results["model"].tolist()
     assert {
         "precision",
         "recall",

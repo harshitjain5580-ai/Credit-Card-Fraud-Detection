@@ -2,6 +2,23 @@ node_modules
 venv
 .venv
 .env
+.env.*
+!.env.example
+*.dump
+*.backup
+*.dump.age
+*.pgpass
+pgpass.conf
+# Keep academic submissions outside the source repository.
+*[Rr]eport*.doc
+*[Rr]eport*.docx
+*[Rr]eport*.pdf
+*.ppt
+*.pptx
+*.odp
+.pytest_cache/
+.coverage
+coverage/
 __pycache__
 dist
 data/creditcard.csv

@@ -1,4 +1,4 @@
-"""Compare four fraud classifiers using training data and validation data only."""
+"""Compare fraud classifiers using training data and validation data only."""
 
 from pathlib import Path
 from time import perf_counter
@@ -9,6 +9,7 @@ from imblearn.over_sampling import SMOTE
 from imblearn.pipeline import Pipeline
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import (
     average_precision_score,
     f1_score,
@@ -130,6 +131,15 @@ def build_models(y_train: pd.Series) -> dict[str, Pipeline]:
                     n_jobs=1,
                 ),
             ),
+        ],
+        "E. Random Forest": [
+            ("preprocessing", make_preprocessor()),
+            ("classifier", RandomForestClassifier(
+                n_estimators=128, max_depth=12, min_samples_leaf=2,
+                max_features="sqrt", max_samples=0.5,
+                class_weight="balanced_subsample", random_state=RANDOM_STATE,
+                n_jobs=1,
+            )),
         ],
     }
     return {name: Pipeline(steps) for name, steps in models.items()}

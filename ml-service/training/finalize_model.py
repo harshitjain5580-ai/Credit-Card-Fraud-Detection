@@ -34,6 +34,7 @@ MODEL_VERSION = {
     "B": "smote-logistic-regression-v1",
     "C": "xgboost-v1",
     "D": "smote-xgboost-v1",
+    "E": "random-forest-v1",
 }
 
 
@@ -166,7 +167,7 @@ def finalize_model(
 ) -> dict[str, object]:
     """Fit the chosen pipeline, select its threshold, and evaluate test data once."""
     if model_name not in MODEL_VERSION:
-        raise ValueError("MODEL_NAME must be one of A, B, C, or D.")
+        raise ValueError("MODEL_NAME must be one of A, B, C, D, or E.")
     if not 0 < min_precision <= 1:
         raise ValueError("MIN_PRECISION must be greater than 0 and at most 1.")
 
@@ -176,6 +177,7 @@ def finalize_model(
             "B": "B. SMOTE + Logistic Regression",
             "C": "C. XGBoost",
             "D": "D. SMOTE + XGBoost",
+            "E": "E. Random Forest",
         }[model_name]
     ]
     model.fit(x_train, y_train)
@@ -251,7 +253,7 @@ def finalize_model(
 
 def main() -> None:
     if MODEL_NAME not in MODEL_VERSION:
-        raise ValueError("Set MODEL_NAME at the top of this file to A, B, C, or D.")
+        raise ValueError("Set MODEL_NAME at the top of this file to A, B, C, D, or E.")
     splits = load_splits()
     sizes = {
         "train": len(splits[1]),

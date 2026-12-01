@@ -1,0 +1,4 @@
+# Raw labelled provider records and private candidates must never be published.
+private-payment-data/
+private-payment-model/
+private-payment-candidates/

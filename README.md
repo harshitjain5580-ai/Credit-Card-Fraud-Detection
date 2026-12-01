@@ -1,157 +1,54 @@
-# Payment Risk Console
+# Credit Card Fraud Detection
 
-A full-stack credit-card fraud monitoring demo. Merchants can review transaction activity, inspect model risk scores, and manually review flagged payments from a single dashboard.
+[Open the live dashboard](https://credit-card-fraud-console.onrender.com/) · [Run locally](docs/LOCAL_SETUP.md) · [Browse the documentation](docs/README.md)
 
-> **Demo mode:** The public site currently runs with mock data. Account actions, transactions, and checkout are simulated in the browser. No payment is processed, and mock model metrics are illustrative only.
+This project helps a reviewer decide which card transactions to investigate. Upload historical transaction data to compare XGBoost and Random Forest, or open a payment screenshot to check its visible amount, status and reference. A flagged transaction goes to a review queue where the reviewer can record a decision.
 
-## Live demo
+## Try the two examples
 
-[Open the dashboard](https://credit-card-fraud-detection-demo.onrender.com/)
+Sign in or register on the dashboard. New accounts start with an empty transaction history. Both upload tools work with the files below.
 
-The Render static site uses `VITE_USE_MOCK=true`, so it works without a live API, database, or payment provider.
+| Screen | File | What to look for |
+| --- | --- | --- |
+| **Batch AI analysis** | [Three historical transactions](examples/Teacher-Model-Examples.csv) | Choose **Combined: XGBoost + Random Forest**. On the third row the models disagree. Their average flags a payment whose recorded label was genuine. |
+| **Screenshot review** | [Sample payment receipt](examples/Teacher-Payment-Receipt.png) | Choose **Read screenshot**, check the text, then **Check receipt text**. The receipt shows INR 1,250 and a pending status. The recipient should verify the transfer in their own bank account. |
 
-## Screenshots
+The [examples guide](examples/README.md) gives the expected scores, file formats and dataset credit. To populate your dashboard, use **Simulate 10 transactions**. Simulations use historical dataset samples. Batch uploads produce a separate results view.
 
-### Dashboard
+## How the website works
 
-The dashboard shows transaction totals, flagged activity, risk charts, model metrics, and demo actions.
+- **Dashboard and review.** Track activity, risk scores and recent transactions. Open the bell to view flagged payments, filter by date or risk, then choose **Confirm fraud** or **Mark legit**. PostgreSQL stores each account’s transactions and review decisions.
+- **Historical scoring.** The models use 30 numbers per row: `Time`, `V1` through `V28`, and `Amount`. XGBoost is the default. Batch analysis also supports Random Forest and a 50:50 average. On the held-out test set, the combined model caught **81 of 99 known frauds**, missed 18 and raised 14 false alarms. [Training, thresholds and results](docs/RANDOM_FOREST.md)
+- **Screenshot review.** Tesseract reads English or Hindi text in the browser. The reviewer can correct it and see which details need checking. The image stays on the device. Only the bank or provider can confirm receipt of funds. [Data handling](PRIVACY.md)
+- **Payments.** The classroom checkout simulates outcomes without transferring money. Live Razorpay payments require separate activation. The model for actual merchant payments still needs labelled training data, so those payments stay unscored for manual review. [Payment integration](docs/PAYMENT_HANDOFF.md)
+- **Accounts and display.** The site supports recovery codes, profile edits, phone navigation, English and Hindi, and display preferences. Save the recovery codes shown at registration. [Account security and recovery](SECURITY.md)
 
-![Payment Risk Console dashboard](docs/screenshots/dashboard.jpg)
+<details>
+<summary>View the desktop dashboard and other screens</summary>
 
-### Flagged transactions
+![Desktop dashboard with sample transaction activity](docs/screenshots/dashboard-desktop.png)
 
-The review queue supports risk and date filters and lets a reviewer mark a transaction as fraud or legitimate. Unscored rows are labeled for manual review.
+[Flagged transactions](docs/screenshots/flagged-desktop.png) · [Phone dashboard](docs/screenshots/dashboard-mobile.png) · [Hindi and dark mode](docs/screenshots/appearance-dark-hindi.png)
 
-![Flagged transactions review queue](docs/screenshots/flagged-transactions.jpg)
+These screenshots show example sessions. The model results above come from the saved historical evaluation.
+</details>
 
-## What the project includes
+## Repository guide
 
-- **React dashboard:** Login and registration screens, a protected overview page, a flagged-transaction review page, and a batch AI analysis screen.
-- **Transaction monitoring:** KPI cards, a 24-hour/30-day activity chart, a risk-score histogram, and a transaction table that refreshes every five seconds.
-- **Review workflow:** Filter and page through flagged payments, then record a fraud or legitimate decision. Transactions the model could not score are marked for manual review.
-- **Model information:** Shows the model version, decision threshold, precision, recall, F1, ROC-AUC, PR-AUC, and confusion matrix.
-- **Explainable AI:** Reviewers can inspect the strongest feature contributions behind a scored flag. XGBoost explanations use TreeSHAP; logistic regression uses exact coefficient contributions. Mock mode labels its examples clearly.
-- **Batch AI analysis:** Upload a CSV and score up to 100 rows with the trained model. The analyzer ignores any `Class` label, returns only scores and risk labels, and does not save the uploaded rows.
-- **Alerts:** A navbar bell shows the number of unread flagged transactions and refreshes every 15 seconds.
-- **Mock mode:** An Axios adapter supplies in-memory demo responses while keeping the same API calls as the real backend. The public demo's checkout is only a confirmation message; no payment is processed.
-- **Python API:** FastAPI, JWT authentication, MongoDB persistence, transaction queries/statistics, fraud scoring, explanations, simulation, review, alerts, and Razorpay test checkout plus verified webhooks.
-- **Python ML service:** A FastAPI service loads the trained model artifacts and exposes health, model-info, single and batch prediction, and local explanation endpoints. The training pipeline compares four supervised approaches and an Isolation Forest baseline, selects a model and precision-aware threshold using validation data, and evaluates the held-out test set.
-
-## How it is organized
-
-| Folder | Purpose |
+| Location | What you’ll find |
 | --- | --- |
-| `client/` | React 19, Vite, Tailwind CSS, Recharts, and the mock API adapter |
-| `server/` | Active FastAPI API, MongoDB/PyMongo, JWT auth, fraud routes, and Razorpay payments. `server/legacy-express/` keeps the old Express version as a rollback reference. |
-| `ml-service/` | FastAPI prediction service, model training scripts, tests, and saved model artifacts |
-| `docs/API_CONTRACT.md` | The shared source of truth for API paths and JSON request/response shapes |
+| [client/](client/README.md) | React dashboard, browser OCR, charts, account screens and appearance settings |
+| [server/](server/README.md) | Active Python FastAPI backend, authentication, PostgreSQL and payment handling |
+| [ml-service/](ml-service/README.md) | Python prediction service, model training, evaluation and saved artifacts |
+| [examples/](examples/README.md) | Two files you can upload and the results to expect |
+| [docs/](docs/README.md) | Setup, code guide, API contract, testing, deployment and operations |
+| [scripts/](scripts/) | Published-service checks and PostgreSQL backup tooling |
 
-### Request flow
+The React client calls the application API. The API reads and writes PostgreSQL and requests scores from the model service. Receipt OCR runs in the browser. The earlier Express backend is archived under `server/legacy-express/`; the running API uses `server/app/`.
 
-```text
-React dashboard  ->  FastAPI API  ->  MongoDB
-                           |        ->  FastAPI model service
-                           |        ->  Razorpay test checkout / webhook
-                           |
-                    Axios mock adapter
-                    (when VITE_USE_MOCK=true)
-```
+## Run, deploy and check
 
-The mock adapter lets the frontend demo run before the API is available. Switch to real requests by setting `VITE_USE_MOCK=false` and configuring the API URL.
-
-## Run the frontend demo locally
-
-You need Node.js and npm. In PowerShell:
-
-```powershell
-cd client
-npm install
-Copy-Item .env.example .env
-```
-
-Edit `client/.env` to use mock mode:
-
-```env
-VITE_API_URL=http://localhost:5000
-VITE_USE_MOCK=true
-```
-
-Then start Vite:
-
-```powershell
-npm run dev
-```
-
-Open the local URL printed by Vite (usually `http://localhost:5173`). In mock mode, registration accepts a password with at least 8 characters and no backend account is created. Demo transactions are generated by the mock API.
-
-## Run the full stack locally
-
-The full stack needs a MongoDB database, the Python API, the Python ML service, and Razorpay **test-mode** credentials to exercise checkout. Keep all secrets in local `.env` files; never commit them.
-
-### 1. Start the ML service
-
-Use Python 3.12 or newer, then from the repository root:
-
-```powershell
-cd ml-service
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
-
-The model file and metadata are under `ml-service/artifacts/`. The original training CSV is not included in the repository. See [the ML service guide](ml-service/README.md) to fetch or supply the dataset and reproduce training.
-
-### 2. Configure and start the API
-
-Copy `server/.env.example` to `server/.env` and fill in your own values:
-
-```env
-PORT=5000
-MONGODB_URI=<your MongoDB connection string>
-JWT_SECRET=<random secret with at least 32 characters>
-CLIENT_URL=http://localhost:5173
-ML_SERVICE_URL=http://localhost:8000
-ML_TIMEOUT_MS=60000
-RAZORPAY_KEY_ID=rzp_test_<your test key id>
-RAZORPAY_KEY_SECRET=<your Razorpay test key secret>
-RAZORPAY_WEBHOOK_SECRET=<your Razorpay test webhook secret>
-ALLOW_LIVE_PAYMENTS=false
-```
-
-From inside `server/`, the copy command is `Copy-Item .env.example .env` in PowerShell.
-
-`MONGODB_DATABASE` and `ML_API_KEY` are optional. Keep `ALLOW_LIVE_PAYMENTS=false` for this demo. Start the API in a separate terminal:
-
-```powershell
-cd server
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-uvicorn app.main:app --reload --port 5000
-```
-
-### 3. Point the client at the API
-
-Set `VITE_API_URL=http://localhost:5000` and `VITE_USE_MOCK=false` in `client/.env`, then run `npm run dev` from `client/`. Restart Vite after changing environment variables.
-
-## API reference
-
-See [docs/API_CONTRACT.md](docs/API_CONTRACT.md) for the exact endpoints and JSON shapes. The main routes cover:
-
-- Authentication: `/api/auth/register`, `/api/auth/login`, `/api/auth/me`
-- Transactions: list, statistics, score histogram, simulation, and review under `/api/transactions`
-- Payments: `/api/payments/checkout-session`
-- Payment confirmation and webhooks: `/api/payments/verify`, `/api/webhooks/razorpay`
-- Model and alerts: `/api/model-info` and `/api/alerts/unread-count`
-
-## Deployment
-
-The public demo is a Render **Static Site** built from `client/`:
-
-- Root directory: `client`
-- Build command: `npm install && npm run build`
-- Publish directory: `dist`
-- Environment variable: `VITE_USE_MOCK=true`
-
-Deploying with mock mode keeps the public site independent of backend secrets and does not enable payments. For a real API connection, deploy the Python API from `server/` with start command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`; configure MongoDB, JWT, client, ML, and Razorpay test secrets in the host dashboard. Then set the client's `VITE_API_URL` to the Python API URL and `VITE_USE_MOCK=false`. Configure the Razorpay **test-mode** webhook at `<API URL>/api/webhooks/razorpay` for `payment.captured`. Keep `ALLOW_LIVE_PAYMENTS=false` unless the project is approved for live payments and you intentionally switch credentials.
+1. For local development, follow the [Windows or Docker setup](docs/LOCAL_SETUP.md). The guide covers the three services, PostgreSQL and the environment files.
+2. For Render, follow the [deployment guide](docs/DEPLOYMENT.md) and [Blueprint](render.yaml). The published configuration uses a real API and database with a separate test checkout.
+3. Check the published [API and database](https://credit-card-fraud-api-lacc.onrender.com/health) and [model service](https://credit-card-fraud-detection-75bx.onrender.com/health), or run `python scripts/verify_deployment.py` from the repository root. Free services can take time to wake up.
+4. Use the [test guide](docs/TESTING.md) for frontend, API, model and deployment checks. Database migration, recovery and backup instructions are linked in the [documentation index](docs/README.md).

@@ -17,6 +17,7 @@ MODEL_LETTERS = {
     "B. SMOTE + Logistic Regression": "B",
     "C. XGBoost": "C",
     "D. SMOTE + XGBoost": "D",
+    "E. Random Forest": "E",
 }
 
 

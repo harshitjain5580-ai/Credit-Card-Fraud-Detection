@@ -1,22 +1,30 @@
 import axios from 'axios'
-import mockApiAdapter from '../mocks/mockApi'
+import { formatApiError } from '../utils/apiErrors'
+import { createAuthSessionStore, createSessionRotationGate, shouldExpireAfterRotation, tokenForAccountRequest } from '../utils/authSession'
 
-export const TOKEN_STORAGE_KEY = 'fraud-dashboard-token'
+export const isMockMode = import.meta.env.VITE_USE_MOCK === 'true'
+export const authSession = createAuthSessionStore(isMockMode)
+export const sessionRotation = createSessionRotationGate()
 
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '',
+  baseURL: isMockMode ? '' : (import.meta.env.VITE_API_URL || '').trim(),
+  timeout: 90000,
 })
 
-if (import.meta.env.VITE_USE_MOCK === 'true') {
-  apiClient.defaults.adapter = mockApiAdapter
+if (isMockMode) {
+  apiClient.defaults.adapter = async (config) => {
+    const { default: mockApiAdapter } = await import('../mocks/mockApi')
+    return mockApiAdapter(config)
+  }
 }
 
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+  const token = tokenForAccountRequest(config, authSession.get())
 
   if (token) {
     config.headers = config.headers || {}
     config.headers.Authorization = 'Bearer ' + token
+    config.accountSessionToken = token
   }
 
   return config
@@ -24,9 +32,9 @@ apiClient.interceptors.request.use((config) => {
 
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem(TOKEN_STORAGE_KEY)
+  async (error) => {
+    if (await shouldExpireAfterRotation(error, () => authSession.get(), sessionRotation)) {
+      authSession.clear()
 
       if (window.location.pathname !== '/login') {
         window.location.assign('/login')
@@ -37,18 +45,8 @@ apiClient.interceptors.response.use(
   },
 )
 
-export function getApiErrorMessage(error, fallback) {
-  if (error?.response?.status === 429) {
-    const retryAfter = Number(error.response.headers?.['retry-after'])
-    if (Number.isFinite(retryAfter) && retryAfter > 0) {
-      const unit = retryAfter === 1 ? 'second' : 'seconds'
-      return `Too many requests. Please wait ${retryAfter} ${unit}, then try again.`
-    }
-    return 'Too many requests. Please wait a moment, then try again.'
-  }
-
-  const message = error?.response?.data?.error?.message
-  return typeof message === 'string' && message ? message : fallback
+export function getApiErrorMessage(error, fallback, language = typeof document === 'undefined' ? 'en' : document.documentElement.lang) {
+  return formatApiError(error, fallback, language)
 }
 
 export default apiClient

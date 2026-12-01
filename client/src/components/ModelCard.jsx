@@ -1,138 +1,63 @@
 import { useCallback, useEffect, useState } from 'react'
 import apiClient, { getApiErrorMessage } from '../api/client'
+import { usePreferences } from '../context/PreferencesContext'
+import { formatProbability } from '../utils/transactionDisplay'
+import useRequestScope from '../hooks/useRequestScope'
 
 const metricLabels = [
-  ['Precision', 'precision'],
-  ['Recall', 'recall'],
-  ['F1 score', 'f1'],
-  ['ROC-AUC', 'roc_auc'],
-  ['PR-AUC', 'pr_auc'],
+  ['Precision', 'सटीकता (Precision)', 'precision'],
+  ['Recall', 'पहचान दर (Recall)', 'recall'],
+  ['F1 score', 'F1 स्कोर', 'f1'],
+  ['ROC-AUC', 'ROC-AUC', 'roc_auc'],
+  ['PR-AUC', 'PR-AUC', 'pr_auc'],
 ]
 
-function formatPercent(value) {
-  const number = Number(value)
-  return Number.isFinite(number)
-    ? new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(number)
-    : '—'
-}
-
 function MatrixGrid({ matrix }) {
-  const validMatrix =
-    Array.isArray(matrix) &&
-    matrix.length === 2 &&
-    matrix.every((row) => Array.isArray(row) && row.length === 2)
-
-  if (!validMatrix) {
-    return <p className="text-sm text-slate-500">Confusion matrix unavailable.</p>
-  }
-
-  return (
-    <div aria-label="Confusion matrix" className="grid w-40 grid-cols-2 gap-2" role="group">
-      {matrix.map((row, rowIndex) =>
-        row.map((value, columnIndex) => (
-          <div
-            aria-label={'Row ' + (rowIndex + 1) + ', column ' + (columnIndex + 1) + ': ' + value}
-            className="grid aspect-square place-items-center rounded-xl border border-emerald-100 bg-emerald-50 text-lg font-bold text-emerald-900"
-            key={rowIndex + '-' + columnIndex}
-          >
-            {new Intl.NumberFormat().format(value)}
-          </div>
-        )),
-      )}
-    </div>
-  )
+  const { t, locale } = usePreferences()
+  const valid = Array.isArray(matrix) && matrix.length === 2 && matrix.every((row) => Array.isArray(row) && row.length === 2)
+  if (!valid) return <p className="text-muted text-sm">{t('Confusion matrix unavailable.', 'कन्फ्यूज़न मैट्रिक्स उपलब्ध नहीं है।')}</p>
+  return <div className="table-scroll">
+    <table className="confusion-matrix w-full text-center text-sm" aria-label={t('Confusion matrix', 'कन्फ्यूज़न मैट्रिक्स')}>
+      <thead><tr><td /><th className="p-2 text-xs" scope="col">{t('Predicted legit', 'अनुमान: सही')}</th><th className="p-2 text-xs" scope="col">{t('Predicted fraud', 'अनुमान: धोखाधड़ी')}</th></tr></thead>
+      <tbody>{matrix.map((row, rowIndex) => <tr key={rowIndex}><th className="p-2 text-xs" scope="row">{rowIndex === 0 ? t('Actual legit', 'वास्तविक: सही') : t('Actual fraud', 'वास्तविक: धोखाधड़ी')}</th>{row.map((value, columnIndex) => <td className="p-3 text-base font-bold" style={{ background: rowIndex === columnIndex ? 'var(--accent-soft)' : 'var(--surface-soft)', border: '1px solid var(--border)' }} key={columnIndex}>{new Intl.NumberFormat(locale).format(value)}</td>)}</tr>)}</tbody>
+    </table>
+  </div>
 }
 
-export default function ModelCard() {
+export default function ModelCard({ modelChoice = 'xgboost' }) {
+  const { t, locale, language } = usePreferences()
   const [model, setModel] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-
+  const requests = useRequestScope()
   const loadModel = useCallback(async () => {
+    const request = requests.begin()
+    if (!request) return
     setLoading(true)
-    setError('')
-
+    setError(null)
     try {
-      const { data } = await apiClient.get('/api/model-info')
-      setModel(data)
+      const { data } = await apiClient.get('/api/model-info', { params: { model: modelChoice }, signal: request.signal })
+      if (request.isCurrent()) setModel(data)
     } catch (requestError) {
-      setError(getApiErrorMessage(requestError, 'Could not load model information.'))
+      if (request.isCurrent()) setError(requestError)
     } finally {
-      setLoading(false)
+      if (request.isCurrent()) setLoading(false)
+      request.finish()
     }
-  }, [])
-
-  useEffect(() => {
-    void loadModel()
-  }, [loadModel])
-
-  if (loading) {
-    return (
-      <section aria-busy="true" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="h-5 w-36 animate-pulse rounded bg-slate-200" />
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {metricLabels.map(([label]) => (
-            <div className="h-16 animate-pulse rounded-xl bg-slate-100" key={label} />
-          ))}
-        </div>
-        <span className="sr-only" role="status">Loading model information</span>
-      </section>
-    )
-  }
-
-  if (error) {
-    return (
-      <section className="rounded-2xl border border-rose-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-950">Model</h2>
-            <p className="mt-1 text-sm text-rose-700">{error}</p>
-          </div>
-          <button
-            className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            onClick={loadModel}
-            type="button"
-          >
-            Retry
-          </button>
-        </div>
-      </section>
-    )
-  }
-
+  }, [requests, modelChoice])
+  useEffect(() => { void loadModel() }, [loadModel])
+  if (loading) return <section aria-busy="true" className="ui-card p-5"><h2 className="text-lg font-bold">{t('Dataset model performance', 'डेटासेट मॉडल का प्रदर्शन')}</h2><p className="text-muted mt-2 text-sm" role="status">{t('Connecting to the trained model. The first request after inactivity can take about a minute.', 'प्रशिक्षित मॉडल से जुड़ रहे हैं। कुछ समय बाद की पहली रिक्वेस्ट में करीब एक मिनट लग सकता है।')}</p><div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">{metricLabels.map(([label]) => <div className="skeleton-block h-16" key={label} />)}</div></section>
+  if (error || !model) return <section className="ui-card p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">{t('Dataset model performance', 'डेटासेट मॉडल का प्रदर्शन')}</h2><p className="text-muted mt-1 text-sm" role="alert">{getApiErrorMessage(error, t('Could not load model information.', 'मॉडल की जानकारी नहीं मिल सकी।'), language)}</p></div><button className="ui-button" onClick={loadModel} type="button">{t('Retry', 'फिर कोशिश करें')}</button></div></section>
   const metrics = model.metrics || {}
-
-  return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold text-slate-950">Model</h2>
-          <p className="mt-1 text-xs text-slate-500">Model performance and decision threshold</p>
-        </div>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-          {model.model_version}
-        </span>
-      </div>
-
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <div className="rounded-xl bg-emerald-50 p-3">
-          <p className="text-xs font-medium text-emerald-800">Threshold</p>
-          <p className="mt-1 text-lg font-bold text-emerald-950">{formatPercent(model.threshold)}</p>
-        </div>
-        {metricLabels.map(([label, key]) => (
-          <div className="rounded-xl bg-slate-50 p-3" key={key}>
-            <p className="text-xs font-medium text-slate-500">{label}</p>
-            <p className="mt-1 text-lg font-bold text-slate-900">{formatPercent(metrics[key])}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-5 border-t border-slate-100 pt-5">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Confusion matrix
-        </p>
-        <MatrixGrid matrix={metrics.confusion_matrix} />
-      </div>
-    </section>
-  )
+  const mock = String(model.model_version).toLowerCase().startsWith('mock')
+  return <section className="ui-card p-5 sm:p-6">
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{t('Dataset model performance', 'डेटासेट मॉडल का प्रदर्शन')}</h2><p className="text-muted mt-1 text-xs">{mock ? t('Demo placeholder metrics — no trained model is running', 'डेमो के नमूना मेट्रिक्स — प्रशिक्षित मॉडल नहीं चल रहा है') : t('Held-out test results and decision threshold', 'अलग रखे टेस्ट डेटा के परिणाम और निर्णय सीमा')}</p></div><span className="status-badge">{model.model_version}</span></div>
+    <div className="mt-5 grid min-w-0 gap-6 xl:grid-cols-[1.5fr_1fr]">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="metric-tile rounded-2xl p-4" style={{ background: 'var(--accent-soft)' }}><dt className="text-muted text-xs">{t('Threshold', 'निर्णय सीमा')}</dt><dd className="mt-2 text-2xl font-bold">{formatProbability(model.threshold, locale)}</dd></div>
+        {metricLabels.map(([en, hi, key]) => <div className="metric-tile rounded-2xl p-4" style={{ background: 'var(--surface-soft)' }} key={key}><dt className="text-muted text-xs">{t(en, hi)}</dt><dd className="mt-2 text-2xl font-bold">{formatProbability(metrics[key], locale)}</dd></div>)}
+      </dl>
+      <div className="min-w-0"><h3 className="text-muted mb-2 text-sm font-semibold">{t('Confusion matrix', 'कन्फ्यूज़न मैट्रिक्स')}</h3><MatrixGrid matrix={metrics.confusion_matrix} /></div>
+    </div>
+  </section>
 }

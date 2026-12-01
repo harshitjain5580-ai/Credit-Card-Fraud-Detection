@@ -1,0 +1,149 @@
+{
+  "evaluated_at": "2026-11-30T18:10:12.199509+00:00",
+  "dataset_sha256": "76274b691b16a6c49d3f159c883398e03ccd6d1ee12d9d8ee38f4b4b98551a89",
+  "default_model": "xgboost",
+  "available_batch_models": [
+    "xgboost",
+    "random_forest"
+  ],
+  "threshold_selection": "validation only; precision floor 0.80",
+  "ensemble": "Fixed 50:50 average, evaluated only; not deployed",
+  "thresholds": {
+    "xgboost": 0.07952085882425308,
+    "random_forest": 0.29292822656415335,
+    "equal_weight_ensemble": 0.23956320851322158
+  },
+  "validation": {
+    "xgboost": {
+      "precision": 0.801980198019802,
+      "recall": 0.826530612244898,
+      "f1": 0.8140703517587939,
+      "roc_auc": 0.9790254916309771,
+      "pr_auc": 0.8314961330772995,
+      "confusion_matrix": [
+        [
+          56843,
+          20
+        ],
+        [
+          17,
+          81
+        ]
+      ]
+    },
+    "random_forest": {
+      "precision": 0.8020833333333334,
+      "recall": 0.7857142857142857,
+      "f1": 0.7938144329896907,
+      "roc_auc": 0.9496065911372374,
+      "pr_auc": 0.7846783578265817,
+      "confusion_matrix": [
+        [
+          56844,
+          19
+        ],
+        [
+          21,
+          77
+        ]
+      ]
+    },
+    "equal_weight_ensemble": {
+      "precision": 0.8041237113402062,
+      "recall": 0.7959183673469388,
+      "f1": 0.8,
+      "roc_auc": 0.9707404513605383,
+      "pr_auc": 0.7963422820557442,
+      "confusion_matrix": [
+        [
+          56844,
+          19
+        ],
+        [
+          20,
+          78
+        ]
+      ]
+    }
+  },
+  "test": {
+    "xgboost": {
+      "precision": 0.83,
+      "recall": 0.8383838383838383,
+      "f1": 0.8341708542713567,
+      "roc_auc": 0.9700176056682046,
+      "pr_auc": 0.8651646173142451,
+      "confusion_matrix": [
+        [
+          56846,
+          17
+        ],
+        [
+          16,
+          83
+        ]
+      ]
+    },
+    "random_forest": {
+      "precision": 0.8617021276595744,
+      "recall": 0.8181818181818182,
+      "f1": 0.8393782383419689,
+      "roc_auc": 0.9526469520841959,
+      "pr_auc": 0.8552926044769309,
+      "confusion_matrix": [
+        [
+          56850,
+          13
+        ],
+        [
+          18,
+          81
+        ]
+      ]
+    },
+    "equal_weight_ensemble": {
+      "precision": 0.8526315789473684,
+      "recall": 0.8181818181818182,
+      "f1": 0.8350515463917526,
+      "roc_auc": 0.9632460581759775,
+      "pr_auc": 0.8628866578292251,
+      "confusion_matrix": [
+        [
+          56849,
+          14
+        ],
+        [
+          18,
+          81
+        ]
+      ]
+    }
+  },
+  "efficiency": {
+    "xgboost": {
+      "median_1_rows_ms": 7.929050000029747,
+      "median_100_rows_ms": 6.22855000005984,
+      "artifact_bytes": 227744
+    },
+    "random_forest": {
+      "median_1_rows_ms": 22.554649999847243,
+      "median_100_rows_ms": 28.454999999894426,
+      "artifact_bytes": 573217,
+      "tree_array_bytes": 1641280,
+      "training_seconds": 102.1780375999997
+    }
+  },
+  "benchmark_environment": {
+    "os": "Windows",
+    "python": "3.12.14",
+    "sklearn": "1.9.0",
+    "threads_per_estimator": 1,
+    "repeats": 20
+  },
+  "limitations": [
+    "Workstation timings are not a hosted service latency guarantee.",
+    "Tree-array size is not total service memory; Random Forest loads lazily.",
+    "Historical dataset results do not establish fraud performance on current Razorpay payments.",
+    "The already-published test split is reused only for reporting, not tuning."
+  ]
+}

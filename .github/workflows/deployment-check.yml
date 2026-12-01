@@ -1,0 +1,32 @@
+name: Check published website
+
+on:
+  workflow_dispatch:
+  schedule:
+    # One daily readiness check, not a keep-alive loop for sleeping services.
+    - cron: "17 7 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: published-website-check
+  cancel-in-progress: false
+
+jobs:
+  public-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify public website, API and model
+        run: python scripts/verify_deployment.py --max-wait 120
+      - name: Record check outcome
+        if: always()
+        env:
+          CHECK_STATUS: ${{ job.status }}
+        run: |
+          printf '## Published website check\n\nResult: **%s**.\n\nRead-only checks of the frontend, API/PostgreSQL, CORS and trained model. No payments or records were created.\n' "$CHECK_STATUS" >> "$GITHUB_STEP_SUMMARY"

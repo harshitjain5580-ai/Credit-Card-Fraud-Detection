@@ -1,19 +1,54 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, FiniteFloat, field_validator
 
 
 class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("name", "email", "currency", mode="before", check_fields=False)
+    @classmethod
+    def trim_public_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("password", "newPassword", "currentPassword", check_fields=False)
+    @classmethod
+    def valid_password_bytes(cls, value: str | None) -> str | None:
+        # bcrypt must never silently truncate two different passwords to one hash.
+        if value is not None and len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 UTF-8 bytes.")
+        return value
 
 
 class RegisterInput(StrictModel):
     name: str = Field(min_length=1, max_length=120)
     email: EmailStr = Field(max_length=254)
-    password: str = Field(min_length=8)
+    password: str = Field(min_length=8, max_length=72)
 
 
 class LoginInput(StrictModel):
     email: EmailStr = Field(max_length=254)
-    password: str = Field(min_length=1)
+    password: str = Field(min_length=1, max_length=72)
+
+
+class ProfileInput(StrictModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: EmailStr = Field(max_length=254)
+    currentPassword: str | None = Field(default=None, min_length=1, max_length=72)
+
+
+class ReauthenticationInput(StrictModel):
+    currentPassword: str = Field(min_length=1, max_length=72)
+
+
+class ChangePasswordInput(ReauthenticationInput):
+    newPassword: str = Field(min_length=8, max_length=72)
+
+
+class RecoveryInput(StrictModel):
+    email: EmailStr = Field(max_length=254)
+    recoveryCode: str = Field(min_length=1, max_length=128)
+    newPassword: str = Field(min_length=8, max_length=72)
 
 
 class SimulateInput(StrictModel):
@@ -40,6 +75,7 @@ class ReviewInput(StrictModel):
 
 
 FEATURES = ["Time", *[f"V{i}" for i in range(1, 29)], "Amount"]
+HistoricalModel = Literal["xgboost", "random_forest", "ensemble"]
 
 
 class TransactionFeatures(StrictModel):
@@ -77,10 +113,11 @@ class TransactionFeatures(StrictModel):
 
 class BatchInput(StrictModel):
     transactions: list[TransactionFeatures] = Field(min_length=1, max_length=100)
+    model: HistoricalModel = "xgboost"
 
 
 class CheckoutInput(StrictModel):
-    amount: FiniteFloat = Field(ge=1, le=999999.99)
+    amount: FiniteFloat = Field(ge=1, le=999999.99, strict=True)
     currency: str = "inr"
     mode: str
 
@@ -101,7 +138,12 @@ class CheckoutInput(StrictModel):
 
 
 class PaymentVerification(StrictModel):
-    sessionToken: str = Field(min_length=1)
-    razorpay_payment_id: str = Field(min_length=1)
-    razorpay_order_id: str = Field(min_length=1)
-    razorpay_signature: str = Field(min_length=1)
+    sessionToken: str = Field(min_length=1, max_length=2048)
+    razorpay_payment_id: str = Field(pattern=r"^pay_[A-Za-z0-9]+$", max_length=100)
+    razorpay_order_id: str = Field(pattern=r"^order_[A-Za-z0-9]+$", max_length=100)
+    razorpay_signature: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+
+
+class MockCheckoutCompletion(StrictModel):
+    sessionToken: str = Field(min_length=1, max_length=2048)
+    outcome: Literal["success", "declined", "cancelled"]
